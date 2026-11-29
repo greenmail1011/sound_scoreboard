@@ -47,56 +47,59 @@ button.pri{background:var(--ac);border-color:var(--ac);color:#04121f;font-weight
   <div id="list"></div>
   <div id="out"></div>
 
-  <p class="legend">「計分板已接上」＝計分板程式已在對應時機自動播放；「待接上」＝音檔已準備，但觸發時機（如休息計時器）還沒做，等這邊確認後再接。中文統一使用同一個聲音，英文開場為另一個聲音。</p>
+  <p class="legend">「計分板已接上」＝計分板程式已在對應時機自動播放；「待接上」＝音檔已準備，但觸發時機（如休息計時器）還沒做，等這邊確認後再接。中文每句有兩種聲音可比較：聲音 A＝伊恩（廣播主持人）、聲音 B＝小寶，請每句選一個（同一份最後會統一用同一個聲音）；開場英文只有一個版本。</p>
 </div>
 
 <script>
 const CUES=[
- {id:'start',when:'開賽前 3 秒倒數',text:'Three! Two! One! Arm your quads! … GO!',voice:'英文男聲（PIEE Guy）',wired:true},
- {id:'t30',when:'比賽剩 30 秒',text:'比賽時間，剩下三十秒！',voice:'中文男聲（伊恩）',wired:true},
- {id:'t10',when:'比賽剩 10 秒',text:'比賽時間，剩下十秒！',voice:'中文男聲（伊恩）',wired:true},
- {id:'end',when:'時間到／提前結束（蜂鳴器後）',text:'時間到！比賽結束！',voice:'中文男聲（伊恩）',wired:true},
- {id:'land',when:'比賽結束後，請飛手降落',text:'全體飛手，請降落！',voice:'中文男聲（伊恩）',wired:false},
- {id:'break',when:'中場休息開始',text:'中場休息，時間兩分鐘。',voice:'中文男聲（伊恩）',wired:false},
- {id:'break30',when:'休息剩 30 秒',text:'休息時間剩下三十秒，請各隊準備！',voice:'中文男聲（伊恩）',wired:false}
+ {id:'start',when:'開賽前 3 秒倒數',text:'Three! Two! One! Arm your quads! … GO!',wired:true,ab:false},
+ {id:'t30',when:'比賽剩 30 秒',text:'比賽時間，剩下三十秒！',wired:true,ab:true},
+ {id:'t10',when:'比賽剩 10 秒',text:'比賽時間，剩下十秒！',wired:true,ab:true},
+ {id:'end',when:'時間到／提前結束（蜂鳴器後）',text:'時間到！比賽結束！',wired:true,ab:true},
+ {id:'land',when:'比賽結束後，請飛手降落',text:'全體飛手，請降落！',wired:false,ab:true},
+ {id:'break',when:'中場休息開始',text:'中場休息，時間兩分鐘。',wired:false,ab:true},
+ {id:'break30',when:'休息剩 30 秒',text:'休息時間剩下三十秒，請各隊準備！',wired:false,ab:true}
 ];
-const KEY='cue-review-v1';
+const KEY='cue-review-v2';
 let st={}; try{ st=JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){}
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
 const $=s=>document.querySelector(s);
-const list=$('#list'); const audios={};
+const list=$('#list'); const audios={}; const order=[];
 
 CUES.forEach((c,i)=>{
   const s=st[c.id]||{};
+  const vs=c.ab?[['A',c.id+'_A'],['B',c.id+'_B']]:[['',c.id]];
+  const choices=c.ab?[['A','選 A'],['B','選 B'],['fix','都要改']]:[['ok','OK'],['fix','要改']];
   const d=document.createElement('div'); d.className='card';
   d.innerHTML=`
    <div class="row1"><span class="no">${i+1}</span><span class="when">${c.when}</span>
      <span class="tag ${c.wired?'on':''}">${c.wired?'計分板已接上':'待接上'}</span></div>
    <div class="line">${c.text}</div>
-   <div class="voice">${c.voice}　·　檔名 ${c.id}.mp3</div>
-   <div class="play"><button data-p="${c.id}" disabled>▶ 播放</button><span class="miss" data-m="${c.id}">載入中…</span></div>
+   <div class="play">${vs.map(([l,f])=>`<button data-p="${f}" disabled>▶ ${l?'聲音 '+l:'播放'}</button>`).join('')}<span class="miss" data-m="${c.id}">載入中…</span></div>
    <div class="fb">
-     <label><input type="radio" name="r-${c.id}" value="ok" ${s.r==='ok'?'checked':''}> OK</label>
-     <label><input type="radio" name="r-${c.id}" value="fix" ${s.r==='fix'?'checked':''}> 要改</label>
+     ${choices.map(([v,t])=>`<label><input type="radio" name="r-${c.id}" value="${v}" ${s.r===v?'checked':''}> ${t}</label>`).join('')}
      <input type="text" placeholder="備註（例：再大聲一點、改成「…」）" value="${(s.n||'').replace(/"/g,'&quot;')}" data-n="${c.id}">
    </div>`;
   list.appendChild(d);
-  const a=new Audio('sounds/'+c.id+'.mp3'); a.preload='metadata'; audios[c.id]=a;
-  const btn=d.querySelector('[data-p]'), msg=d.querySelector('[data-m]');
-  a.addEventListener('canplay',()=>{btn.disabled=false;msg.textContent='';});
-  a.addEventListener('error',()=>{btn.disabled=true;msg.textContent='音檔尚未放入';});
-  btn.onclick=()=>{ stopAll(); a.currentTime=0; a.play(); };
+  const msg=d.querySelector('[data-m]'); let ready=0;
+  vs.forEach(([l,f])=>{
+    const a=new Audio('sounds/'+f+'.mp3'); a.preload='metadata'; audios[f]=a; order.push([c,l,f]);
+    const btn=d.querySelector('[data-p="'+f+'"]');
+    a.addEventListener('canplay',()=>{btn.disabled=false; if(++ready===1) msg.textContent='';});
+    a.addEventListener('error',()=>{btn.disabled=true;msg.textContent='音檔尚未放入';});
+    btn.onclick=()=>{ stopAll(); a.currentTime=0; a.play(); };
+  });
   d.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{(st[c.id]=st[c.id]||{}).r=r.value;save();});
   d.querySelector('[data-n]').oninput=e=>{(st[c.id]=st[c.id]||{}).n=e.target.value;save();};
 });
 
-function stopAll(){ playing=false; Object.values(audios).forEach(a=>{a.pause();a.currentTime=0;}); }
 let playing=false;
+function stopAll(){ playing=false; Object.values(audios).forEach(a=>{a.pause();a.currentTime=0;}); }
 $('#stopAll').onclick=stopAll;
 $('#playAll').onclick=async()=>{
   stopAll(); playing=true;
-  for(const c of CUES){
-    if(!playing) break; const a=audios[c.id];
+  for(const [c,l,f] of order){
+    if(!playing) break; const a=audios[f];
     if(a.error||a.readyState<2) continue;
     await new Promise(res=>{ a.onended=res; a.onpause=()=>{ if(!playing) res(); }; a.currentTime=0; a.play().catch(res); });
     await new Promise(r=>setTimeout(r,700));
@@ -105,7 +108,7 @@ $('#playAll').onclick=async()=>{
 };
 $('#mkfb').onclick=()=>{
   const L=['計分板語音提示 回饋'];
-  CUES.forEach((c,i)=>{ const s=st[c.id]||{}; L.push(`${i+1}. ${c.id}（${c.text}）：${s.r==='ok'?'OK':s.r==='fix'?'要改':'未回覆'}${s.n?'　備註：'+s.n:''}`); });
+  CUES.forEach((c,i)=>{ const s=st[c.id]||{}; const r=s.r==='A'?'選聲音A':s.r==='B'?'選聲音B':s.r==='ok'?'OK':s.r==='fix'?(c.ab?'都要改':'要改'):'未回覆'; L.push(`${i+1}. ${c.id}（${c.text}）：${r}${s.n?'　備註：'+s.n:''}`); });
   const t=L.join('\n'), o=$('#out'); o.style.display='block'; o.textContent=t;
   try{ navigator.clipboard.writeText(t); }catch(e){}
 };
