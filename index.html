@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>計分板語音提示｜確認頁</title>
+<style>
+:root{--bg:#0f1420;--card:#182033;--line:#2a3550;--tx:#e8ecf5;--mut:#8d99b5;--ac:#4da3ff;--ok:#3ecf8e;--no:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 20px;font-size:14px}
+.top{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:8px;padding:8px 14px}
+button:hover:not(:disabled){border-color:var(--ac)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--ac);border-color:var(--ac);color:#04121f;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+.row1{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.no{color:var(--mut);font-variant-numeric:tabular-nums}
+.when{font-weight:600}
+.tag{font-size:12px;border-radius:99px;padding:1px 9px;border:1px solid var(--line);color:var(--mut)}
+.tag.on{color:var(--ok);border-color:var(--ok)}
+.line{font-size:20px;margin:8px 0 2px}
+.voice{color:var(--mut);font-size:13px}
+.play{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
+.miss{color:var(--mut);font-size:13px}
+.fb{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:10px;margin-top:6px}
+.fb label{cursor:pointer}
+.fb input[type=text]{flex:1;min-width:180px;background:#0f1420;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+.legend{color:var(--mut);font-size:13px;margin-top:20px}
+#out{white-space:pre-wrap;background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:12px;display:none;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>計分板語音提示｜確認頁</h1>
+  <p class="sub">共 7 段，草稿版（AI 真人語音）。請逐段試聽，勾選「OK」或「要改」，有想法寫在備註，最後按「產生回饋」把內容貼回給 Harry。</p>
+
+  <div class="top">
+    <button class="pri" id="playAll">依序播放全部</button>
+    <button id="stopAll">停止</button>
+    <button id="mkfb">產生回饋</button>
+  </div>
+
+  <div id="list"></div>
+  <div id="out"></div>
+
+  <p class="legend">「計分板已接上」＝計分板程式已在對應時機自動播放；「待接上」＝音檔已準備，但觸發時機（如休息計時器）還沒做，等這邊確認後再接。中文統一使用同一個聲音，英文開場為另一個聲音。</p>
+</div>
+
+<script>
+const CUES=[
+ {id:'start',when:'開賽前 3 秒倒數',text:'Three! Two! One! Arm your quads! … GO!',voice:'英文男聲（PIEE Guy）',wired:true},
+ {id:'t30',when:'比賽剩 30 秒',text:'比賽時間，剩下三十秒！',voice:'中文男聲（伊恩）',wired:true},
+ {id:'t10',when:'比賽剩 10 秒',text:'比賽時間，剩下十秒！',voice:'中文男聲（伊恩）',wired:true},
+ {id:'end',when:'時間到／提前結束（蜂鳴器後）',text:'時間到！比賽結束！',voice:'中文男聲（伊恩）',wired:true},
+ {id:'land',when:'比賽結束後，請飛手降落',text:'全體飛手，請降落！',voice:'中文男聲（伊恩）',wired:false},
+ {id:'break',when:'中場休息開始',text:'中場休息，時間兩分鐘。',voice:'中文男聲（伊恩）',wired:false},
+ {id:'break30',when:'休息剩 30 秒',text:'休息時間剩下三十秒，請各隊準備！',voice:'中文男聲（伊恩）',wired:false}
+];
+const KEY='cue-review-v1';
+let st={}; try{ st=JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+const $=s=>document.querySelector(s);
+const list=$('#list'); const audios={};
+
+CUES.forEach((c,i)=>{
+  const s=st[c.id]||{};
+  const d=document.createElement('div'); d.className='card';
+  d.innerHTML=`
+   <div class="row1"><span class="no">${i+1}</span><span class="when">${c.when}</span>
+     <span class="tag ${c.wired?'on':''}">${c.wired?'計分板已接上':'待接上'}</span></div>
+   <div class="line">${c.text}</div>
+   <div class="voice">${c.voice}　·　檔名 ${c.id}.mp3</div>
+   <div class="play"><button data-p="${c.id}" disabled>▶ 播放</button><span class="miss" data-m="${c.id}">載入中…</span></div>
+   <div class="fb">
+     <label><input type="radio" name="r-${c.id}" value="ok" ${s.r==='ok'?'checked':''}> OK</label>
+     <label><input type="radio" name="r-${c.id}" value="fix" ${s.r==='fix'?'checked':''}> 要改</label>
+     <input type="text" placeholder="備註（例：再大聲一點、改成「…」）" value="${(s.n||'').replace(/"/g,'&quot;')}" data-n="${c.id}">
+   </div>`;
+  list.appendChild(d);
+  const a=new Audio('sounds/'+c.id+'.mp3'); a.preload='metadata'; audios[c.id]=a;
+  const btn=d.querySelector('[data-p]'), msg=d.querySelector('[data-m]');
+  a.addEventListener('canplay',()=>{btn.disabled=false;msg.textContent='';});
+  a.addEventListener('error',()=>{btn.disabled=true;msg.textContent='音檔尚未放入';});
+  btn.onclick=()=>{ stopAll(); a.currentTime=0; a.play(); };
+  d.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{(st[c.id]=st[c.id]||{}).r=r.value;save();});
+  d.querySelector('[data-n]').oninput=e=>{(st[c.id]=st[c.id]||{}).n=e.target.value;save();};
+});
+
+function stopAll(){ playing=false; Object.values(audios).forEach(a=>{a.pause();a.currentTime=0;}); }
+let playing=false;
+$('#stopAll').onclick=stopAll;
+$('#playAll').onclick=async()=>{
+  stopAll(); playing=true;
+  for(const c of CUES){
+    if(!playing) break; const a=audios[c.id];
+    if(a.error||a.readyState<2) continue;
+    await new Promise(res=>{ a.onended=res; a.onpause=()=>{ if(!playing) res(); }; a.currentTime=0; a.play().catch(res); });
+    await new Promise(r=>setTimeout(r,700));
+  }
+  playing=false;
+};
+$('#mkfb').onclick=()=>{
+  const L=['計分板語音提示 回饋'];
+  CUES.forEach((c,i)=>{ const s=st[c.id]||{}; L.push(`${i+1}. ${c.id}（${c.text}）：${s.r==='ok'?'OK':s.r==='fix'?'要改':'未回覆'}${s.n?'　備註：'+s.n:''}`); });
+  const t=L.join('\n'), o=$('#out'); o.style.display='block'; o.textContent=t;
+  try{ navigator.clipboard.writeText(t); }catch(e){}
+};
+</script>
+</body>
+</html>
