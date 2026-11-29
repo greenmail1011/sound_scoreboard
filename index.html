@@ -42,16 +42,13 @@ button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 <body>
 <div class="wrap">
   <h1>計分板語音提示｜確認頁</h1>
-  <p class="sub">共 5 段，草稿版（AI 真人語音）。請逐段試聽（可拖動進度條），勾選「OK」或「要改」，有想法寫在備註，最後按「產生回饋」把內容貼回給 Harry。</p>
 
   <div class="top">
     <button class="pri" id="playAll">依序播放全部</button>
     <button id="stopAll">停止</button>
-    <button id="mkfb">產生回饋</button>
   </div>
 
   <div id="list"></div>
-  <div id="out"></div>
 
   <p class="legend">「計分板已接上」＝計分板程式已在對應時機自動播放；「待接上」＝音檔已準備，但觸發時機還沒做，等這邊確認後再接。</p>
 </div>
@@ -81,8 +78,6 @@ CUES.forEach((c,i)=>{
    <div class="play"><button data-p disabled>▶ 播放</button>
      <div class="bar"><input type="range" min="0" max="1000" value="0" disabled data-r><span class="tm" data-t>載入中…</span></div></div>
    <div class="fb">
-     <label><input type="radio" name="r-${c.id}" value="ok" ${s.r==='ok'?'checked':''}> OK</label>
-     <label><input type="radio" name="r-${c.id}" value="fix" ${s.r==='fix'?'checked':''}> 要改</label>
      <input type="text" placeholder="備註（例：再大聲一點、改成「…」）" value="${(s.n||'').replace(/"/g,'&quot;')}" data-n="${c.id}">
    </div>`;
   list.appendChild(d);
@@ -98,7 +93,6 @@ CUES.forEach((c,i)=>{
   btn.onclick=()=>{ if(a.paused){ stopAll(c.id); if(a.ended) a.currentTime=0; a.play(); } else a.pause(); };
   rng.addEventListener('input',()=>{ seeking=true; if(a.duration){ a.currentTime=rng.value/1000*a.duration; tm.textContent=fmt(a.currentTime)+' / '+fmt(a.duration);} });
   rng.addEventListener('change',()=>{ seeking=false; });
-  d.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{(st[c.id]=st[c.id]||{}).r=r.value;save();});
   d.querySelector('[data-n]').oninput=e=>{(st[c.id]=st[c.id]||{}).n=e.target.value;save();};
 });
 
@@ -114,12 +108,6 @@ $('#playAll').onclick=async()=>{
     await new Promise(r=>setTimeout(r,700));
   }
   playing=false;
-};
-$('#mkfb').onclick=()=>{
-  const L=['計分板語音提示 回饋'];
-  CUES.forEach((c,i)=>{ const s=st[c.id]||{}; L.push(`${i+1}. ${c.id}（${c.text}）：${s.r==='ok'?'OK':s.r==='fix'?'要改':'未回覆'}${s.n?'　備註：'+s.n:''}`); });
-  const t=L.join('\n'), o=$('#out'); o.style.display='block'; o.textContent=t;
-  try{ navigator.clipboard.writeText(t); }catch(e){}
 };
 </script>
 </body>
